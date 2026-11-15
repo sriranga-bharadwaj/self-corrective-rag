@@ -19,13 +19,15 @@ class LLMResult:
 
 class GeminiLLM:
     def __init__(self, model: str, api_key: str | None = None, temperature: float = 0.0,
-                 max_attempts: int = 3):
+                 max_attempts: int = 3, timeout_s: int = 30):
         from google import genai
 
         api_key = api_key or os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise RuntimeError("GEMINI_API_KEY is not set. Copy .env.example to .env and add your key.")
-        self.client = genai.Client(api_key=api_key)
+        # Without a timeout an overloaded model can hang a request for minutes.
+        self.client = genai.Client(api_key=api_key,
+                                   http_options=genai.types.HttpOptions(timeout=timeout_s * 1000))
         self.model = model
         self.temperature = temperature
         self.max_attempts = max_attempts

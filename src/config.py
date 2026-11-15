@@ -18,7 +18,7 @@ class Settings:
     log_path: Path = ROOT / "logs" / "runs.jsonl"
 
     embed_model: str = os.getenv("EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
     prompt_version: str = os.getenv("PROMPT_VERSION", "v1")
 
     chunk_words: int = 180

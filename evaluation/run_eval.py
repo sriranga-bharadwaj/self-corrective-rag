@@ -71,16 +71,22 @@ def main() -> None:
     for name in names:
         rows = []
         for number, item in enumerate(questions, start=1):
-            result = systems[name].run(item["question"])
+            try:
+                result = systems[name].run(item["question"])
+            except RuntimeError as error:  # quota or outage: keep what was measured so far
+                print(f"[{name}] stopped at {item['id']}: {str(error)[:200]}")
+                break
             log_run(result, settings, {"question_id": item["id"], "split": args.split})
             rows.append(score(item, result))
             print(f"[{name}] {number}/{len(questions)} {item['id']} -> {result.route}")
             time.sleep(args.sleep)
+        summary[name] = summarize(rows)
+        if not rows:
+            continue
         with (out_dir / f"{args.split}_{name}_rows.csv").open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
             writer.writeheader()
             writer.writerows(rows)
-        summary[name] = summarize(rows)
 
     meta = {"split": args.split, "model": settings.gemini_model, "embed_model": settings.embed_model,
             "prompt_version": settings.prompt_version, "top_k": settings.top_k,
@@ -89,12 +95,12 @@ def main() -> None:
         json.dumps({"settings": meta, "results": summary}, indent=2), encoding="utf-8")
 
     print("\n" + json.dumps(meta))
-    keys = [key for key in summary[names[0]] if key != "routes"]
+    keys = [key for key in max(summary.values(), key=len) if key != "routes"]
     print(f"\n{'metric':<22}" + "".join(f"{name:>14}" for name in names))
     for key in keys:
-        print(f"{key:<22}" + "".join(f"{str(summary[name][key]):>14}" for name in names))
+        print(f"{key:<22}" + "".join(f"{str(summary[name].get(key)):>14}" for name in names))
     for name in names:
-        print(f"routes[{name}]: {summary[name]['routes']}")
+        print(f"routes[{name}]: {summary[name].get('routes', {})}")
     print(f"\nPer-question rows and summary written to {out_dir}")
 
 
