@@ -1,0 +1,10 @@
+The first search for the question below did not return good evidence. Rewrite the question as one search query that is more likely to retrieve the right passages.
+
+Rules:
+- Keep the original meaning. Do not answer the question.
+- Expand abbreviations, add key technical terms and synonyms, drop filler words.
+- Use the note about missing information if it helps.
+- Return only the rewritten query on a single line, with no quotes and no explanation.
+
+Question: {question}
+Missing information: {missing_info}

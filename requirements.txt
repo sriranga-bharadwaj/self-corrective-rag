@@ -1,0 +1,10 @@
+faiss-cpu
+sentence-transformers
+google-genai
+streamlit
+python-dotenv
+pypdf
+requests
+pandas
+numpy
+pytest
