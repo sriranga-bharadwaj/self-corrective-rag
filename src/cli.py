@@ -4,12 +4,16 @@
     python -m src.cli ask "What is query rewriting?" --system crag
 """
 import argparse
+import sys
 
 from .bootstrap import build_indexes, build_systems, log_run
 from .config import Settings
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Self-Corrective RAG")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("index", help="(re)build the local and fallback indexes")

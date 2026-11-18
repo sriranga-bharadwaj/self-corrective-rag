@@ -1,11 +1,12 @@
 """Embeddings plus a FAISS inner-product index over normalised vectors (cosine similarity)."""
+import hashlib
 import json
 from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
 
-from .ingest import chunk_documents, load_documents
+from .ingest import SUPPORTED, chunk_documents, load_documents
 from .models import Chunk, Hit
 
 
@@ -63,16 +64,37 @@ class VectorIndex:
         return [Hit(self.chunks[i], float(s)) for s, i in zip(scores[0], ids[0]) if i >= 0]
 
 
+def fingerprint(source_dir: Path, embedder, chunk_words: int, overlap: int) -> str:
+    """Changes whenever the corpus files, chunking settings or embedding model change."""
+    digest = hashlib.sha1()
+    digest.update(f"{getattr(embedder, 'model_name', '')}|{chunk_words}|{overlap}".encode())
+    folder = Path(source_dir)
+    if folder.exists():
+        for path in sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED):
+            digest.update(str(path.relative_to(folder)).encode())
+            digest.update(hashlib.sha1(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def build_index(source_dir: Path, out_dir: Path, embedder, chunk_words: int, overlap: int,
                 origin: str) -> VectorIndex:
     chunks = chunk_documents(load_documents(source_dir), chunk_words, overlap, origin)
     index = VectorIndex.build(chunks, embedder)
     index.save(out_dir)
+    (Path(out_dir) / "meta.json").write_text(
+        json.dumps({"fingerprint": fingerprint(source_dir, embedder, chunk_words, overlap)}), encoding="utf-8")
     return index
 
 
 def load_or_build(source_dir: Path, out_dir: Path, embedder, chunk_words: int, overlap: int,
                   origin: str) -> VectorIndex:
-    if (Path(out_dir) / "index.faiss").exists():
-        return VectorIndex.load(out_dir, embedder)
+    meta = Path(out_dir) / "meta.json"
+    if (Path(out_dir) / "index.faiss").exists() and meta.exists():
+        try:
+            saved = json.loads(meta.read_text(encoding="utf-8")).get("fingerprint")
+        except (OSError, ValueError):
+            saved = None
+        if saved == fingerprint(source_dir, embedder, chunk_words, overlap):
+            return VectorIndex.load(out_dir, embedder)
+    # missing, stale (corpus, chunking or embedding model changed) or unreadable: rebuild
     return build_index(source_dir, out_dir, embedder, chunk_words, overlap, origin)

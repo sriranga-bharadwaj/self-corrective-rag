@@ -27,7 +27,9 @@ copy .env.example .env
 ```
 
 Put `GEMINI_API_KEY` in `.env` (Google AI Studio). `TAVILY_API_KEY` is optional. Check that
-`GEMINI_MODEL` names a model your key can use.
+`GEMINI_MODEL` names a model your key can use. If the main model keeps answering 503 "high demand" or timing out,
+the call is retried and then sent to `GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash-lite`; blank disables it).
+The index rebuilds itself when the corpus files, chunk settings or `EMBED_MODEL` change.
 
 ## Run
 
@@ -73,7 +75,7 @@ Every run is also appended to `logs/runs.jsonl`.
 | `evaluation/` | metrics and the comparison script |
 | `data/corpus/`, `data/fallback_corpus/` | local and offline fallback documents |
 | `data/eval/dev.jsonl`, `test.jsonl` | question sets |
-| `app.py` | Streamlit demo |
+| `app.py`, `src/ui.py`, `assets/style.css`, `.streamlit/config.toml` | Streamlit demo: live route timeline, evidence gauges, cited sources, baseline-vs-CRAG compare |
 
 ## Still to do by the team
 

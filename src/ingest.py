@@ -1,6 +1,7 @@
 """Load PDF/TXT/MD files, clean the text and split it into overlapping chunks."""
 import hashlib
 import re
+import warnings
 from pathlib import Path
 
 from .models import Chunk, Document
@@ -18,6 +19,26 @@ def _title(path: Path) -> str:
     return path.stem.replace("_", " ").replace("-", " ").strip().title()
 
 
+def read_pdf(path: Path) -> list[Document]:
+    """One Document per page. Raises ValueError for files that cannot be read or hold no text."""
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(str(path))
+        if reader.is_encrypted:
+            raise ValueError("the PDF is password protected")
+        pages = [(number, clean_text(page.extract_text() or ""))
+                 for number, page in enumerate(reader.pages, start=1)]
+    except ValueError:
+        raise
+    except Exception as error:  # pypdf raises many different types for broken files
+        raise ValueError(f"cannot read PDF ({type(error).__name__})") from error
+    docs = [Document(path.name, _title(path), path.name, text, number) for number, text in pages if text]
+    if not docs:
+        raise ValueError("no extractable text (a scanned PDF needs OCR first)")
+    return docs
+
+
 def load_documents(folder: Path) -> list[Document]:
     """One Document per text file, one per page for PDFs."""
     docs: list[Document] = []
@@ -28,13 +49,10 @@ def load_documents(folder: Path) -> list[Document]:
         if not path.is_file() or path.suffix.lower() not in SUPPORTED:
             continue
         if path.suffix.lower() == ".pdf":
-            from pypdf import PdfReader
-
-            reader = PdfReader(str(path))
-            for number, page in enumerate(reader.pages, start=1):
-                text = clean_text(page.extract_text() or "")
-                if text:
-                    docs.append(Document(path.name, _title(path), path.name, text, number))
+            try:
+                docs.extend(read_pdf(path))
+            except ValueError as error:
+                warnings.warn(f"skipped {path.name}: {error}")
         else:
             text = clean_text(path.read_text(encoding="utf-8", errors="ignore"))
             if text:

@@ -17,9 +17,10 @@ class Settings:
     prompts_dir: Path = ROOT / "prompts"
     log_path: Path = ROOT / "logs" / "runs.jsonl"
 
-    embed_model: str = os.getenv("EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-    prompt_version: str = os.getenv("PROMPT_VERSION", "v1")
+    embed_model: str = os.getenv("EMBED_MODEL") or "sentence-transformers/all-MiniLM-L6-v2"
+    gemini_model: str = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash"
+    gemini_fallback_model: str = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
+    prompt_version: str = os.getenv("PROMPT_VERSION") or "v1"
 
     chunk_words: int = 180
     chunk_overlap: int = 40
@@ -27,7 +28,7 @@ class Settings:
 
     # Evaluator score at or above this answers from the evidence in hand.
     # Choose it on the dev split only, never on the test split.
-    threshold: float = float(os.getenv("CRAG_THRESHOLD", "0.7"))
+    threshold: float = float(os.getenv("CRAG_THRESHOLD") or "0.7")
     max_rewrites: int = 1
     max_json_retries: int = 1
 

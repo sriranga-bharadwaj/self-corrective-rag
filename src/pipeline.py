@@ -38,13 +38,21 @@ class BaselineRAG:
     def __init__(self, llm, retriever, prompts: dict, settings):
         self.llm, self.retriever, self.prompts, self.settings = llm, retriever, prompts, settings
 
-    def run(self, question: str) -> RunResult:
+    def run(self, question: str, on_step=None) -> RunResult:
         meter = _Meter(self.llm)
         result = RunResult(question, "baseline", "baseline", "", False)
+
+        def note(entry: dict) -> None:
+            result.trace.append(entry)
+            if on_step:
+                on_step(entry)
+
         hits = self.retriever.search(normalize_query(question), self.settings.top_k)
-        result.trace.append({"step": "retrieve", "query": question, "n": len(hits)})
+        note({"step": "retrieve", "query": question, "n": len(hits)})
+        note({"step": "answering"})
         answer = generate_answer(self.llm, self.prompts["answer"], question, hits)
         _finish(result, answer, hits, "baseline")
+        note({"step": "generate", "route": result.route, "abstained": result.abstained})
         return meter.stop(result)
 
 
@@ -55,24 +63,32 @@ class CRAGPipeline:
         self.llm, self.retriever, self.fallback = llm, retriever, fallback
         self.prompts, self.settings = prompts, settings
 
-    def _judge(self, result: RunResult, question: str, hits, stage: str) -> bool:
+    def _judge(self, result: RunResult, question: str, hits, stage: str, note=None) -> bool:
         verdict = evaluate(self.llm, self.prompts["evaluator"], question, hits,
                            self.settings.max_json_retries)
         result.evaluations.append(verdict)
         ok = is_adequate(verdict, self.settings.threshold)
-        result.trace.append({"step": "evaluate", "stage": stage, "label": verdict.label,
-                             "score": verdict.score, "valid": verdict.valid, "adequate": ok})
+        (note or result.trace.append)({"step": "evaluate", "stage": stage, "label": verdict.label,
+                                       "score": verdict.score, "valid": verdict.valid, "adequate": ok,
+                                       "threshold": self.settings.threshold,
+                                       "missing": verdict.missing_info})
         return ok
 
-    def run(self, question: str) -> RunResult:
+    def run(self, question: str, on_step=None) -> RunResult:
+        """`on_step(entry)` is called with each trace entry as soon as it happens (for live UIs)."""
         s = self.settings
         meter = _Meter(self.llm)
         result = RunResult(question, "crag", "abstain", ABSTAIN_MESSAGE, True)
         query = normalize_query(question)
 
+        def note(entry: dict) -> None:
+            result.trace.append(entry)
+            if on_step:
+                on_step(entry)
+
         hits = self.retriever.search(query, s.top_k)
-        result.trace.append({"step": "retrieve", "query": query, "n": len(hits)})
-        route = "local" if self._judge(result, question, hits, "local") else ""
+        note({"step": "retrieve", "query": query, "n": len(hits)})
+        route = "local" if self._judge(result, question, hits, "local", note) else ""
 
         rewrites = 0
         while not route and rewrites < s.max_rewrites:
@@ -81,24 +97,25 @@ class CRAGPipeline:
                                   result.evaluations[-1].missing_info)
             result.rewritten_query = query
             hits = self.retriever.search(query, s.top_k)
-            result.trace.append({"step": "rewrite+retrieve", "query": query, "n": len(hits)})
-            if self._judge(result, question, hits, "rewrite"):
+            note({"step": "rewrite+retrieve", "query": query, "n": len(hits)})
+            if self._judge(result, question, hits, "rewrite", note):
                 route = "rewrite"
 
         if not route and self.fallback is not None:
             hits, provider = self.fallback.search(query, s.top_k)
             result.fallback_provider = provider
-            result.trace.append({"step": "fallback", "provider": provider, "query": query,
-                                 "n": len(hits), "error": getattr(self.fallback, "last_error", "")})
-            if hits and self._judge(result, question, hits, "fallback"):
+            note({"step": "fallback", "provider": provider, "query": query, "n": len(hits),
+                  "error": getattr(self.fallback, "last_error", "")})
+            if hits and self._judge(result, question, hits, "fallback", note):
                 route = "fallback"
 
         if not route:
             result.passages = hits
-            result.trace.append({"step": "abstain"})
+            note({"step": "abstain"})
             return meter.stop(result)
 
+        note({"step": "answering"})
         answer = generate_answer(self.llm, self.prompts["answer"], question, hits)
         _finish(result, answer, hits, route)
-        result.trace.append({"step": "generate", "route": result.route})
+        note({"step": "generate", "route": result.route, "abstained": result.abstained})
         return meter.stop(result)

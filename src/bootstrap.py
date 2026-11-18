@@ -32,7 +32,7 @@ def build_indexes(settings: Settings, embedder=None, rebuild: bool = False):
 
 def build_systems(settings: Settings, embedder=None, llm=None, rebuild: bool = False) -> dict:
     local, offline = build_indexes(settings, embedder, rebuild)
-    llm = llm or GeminiLLM(settings.gemini_model)
+    llm = llm or GeminiLLM(settings.gemini_model, fallback_model=settings.gemini_fallback_model or None)
     prompts = load_prompts(settings.prompts_dir, settings.prompt_version)
     fallback = FallbackSearch(offline, os.getenv("TAVILY_API_KEY"), settings.use_web)
     return {
