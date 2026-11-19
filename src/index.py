@@ -15,7 +15,10 @@ class Embedder:
         from sentence_transformers import SentenceTransformer
 
         self.model_name = model_name
-        self.model = SentenceTransformer(model_name)
+        try:  # skip the slow Hugging Face network check when the model is already downloaded
+            self.model = SentenceTransformer(model_name, local_files_only=True)
+        except Exception:
+            self.model = SentenceTransformer(model_name)
 
     def encode(self, texts: list[str]) -> np.ndarray:
         vectors = self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
